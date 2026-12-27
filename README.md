@@ -18,13 +18,13 @@ PIN verification uses salted PBKDF2-HMAC-SHA256 with 210,000 iterations, with th
 
 See [email setup](recovery/SETUP.md). The original verified email is encrypted locally using Android Keystore. Forgot PIN requires a one-time email code. Known-PIN changes and normal unlocks work offline. Older installations require the existing PIN before the first email can be linked.
 
-Monitoring polls recent usage events locally while the screen is unlocked. Small app icons load on a background thread. Lazy lists limit screen rendering work. Version 1.8 checks the release site only when you tap Settings → Check for updates. The app offers Download APK or Not now when a higher version code is available. APK downloads open in your browser. Email setup, recovery, and the in-app uninstall verification use the network.
+Monitoring polls recent usage events locally while the screen is unlocked. Small app icons load on a background thread. Lazy lists limit screen rendering work. When an app uninstall is attempted, a PIN prompt covers the system uninstall dialog: the correct PIN reveals the uninstall dialog for that uninstall, while Back or leaving the prompt cancels it. Normal app installs are not prompted. Version 1.9 checks the release site only when you tap Settings → Check for updates. The app offers Download APK or Not now when a higher version code is available. APK downloads open in your browser. Email setup, recovery, and the in-app uninstall verification use the network.
 
 ## Boundaries
 
 This is a supplemental privacy gate, not OS-enforced app isolation. Apps may appear briefly before authentication opens. Notifications, recent-app previews, widgets, split screen and picture-in-picture are not protected. Force stop, safe mode, clearing storage, uninstalling or revoking either special access disables protection. A connected service does not guarantee every launch is intercepted. Manufacturer restrictions may prevent unlock-screen launch. If monitoring is enabled, QuietLock uses Direct Boot to prepare the foreground service, then starts checking apps after the first Android unlock. Only the monitoring opt-in flag is copied to device-protected storage. The standard boot and app update broadcasts also start monitoring when allowed. At startup, QuietLock checks up to five minutes of app transitions from the current boot to find an already-open app. Android can delay or restrict startup. Open QuietLock if monitoring has not resumed. Some apps suppress overlays.
 
-Settings, launchers, this app and the default dialer are excluded from selection. The app does not interfere with system uninstall or permission settings. This project has not received store approval.
+Settings, launchers, this app and the default dialer are excluded from selection. Uninstall PIN protection relies on the system package installer's uninstall screen and may not cover every manufacturer's installer or uninstall entry point. The app does not interfere with normal app installs or permission settings. This project has not received store approval.
 
 ## Verification
 

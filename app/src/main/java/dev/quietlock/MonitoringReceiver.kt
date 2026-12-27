@@ -31,13 +31,13 @@ fun monitoringRequested(context: Context): Boolean {
  val vault = Vault(context)
  val enabled = vault.configured && vault.prefs.getBoolean("monitor", false)
  rememberBootChoice(context, enabled)
- return enabled && LockService.allowed(context)
+ return enabled && MonitorService.allowed(context)
 }
 
 fun resumeMonitoring(context: Context) {
- if (LockService.connected || !monitoringRequested(context)) return
+ if (MonitorService.connected || !monitoringRequested(context)) return
  try {
-  context.startForegroundService(Intent(context,LockService::class.java))
+  context.startForegroundService(Intent(context,MonitorService::class.java))
  } catch (e: IllegalStateException) {
   Log.w("QuietLock","Android blocked background start. Will retry when QuietLock opens.",e)
  } catch (e: SecurityException) {

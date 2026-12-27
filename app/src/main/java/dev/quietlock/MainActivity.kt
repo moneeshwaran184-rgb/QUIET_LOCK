@@ -1,12 +1,19 @@
 package dev.quietlock
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.app.KeyguardManager
+import android.net.Uri
+import android.os.Build
 import android.os.PowerManager
 import androidx.lifecycle.Lifecycle
 import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
 import androidx.activity.OnBackPressedCallback
 import androidx.biometric.BiometricManager
@@ -48,10 +55,73 @@ class MainActivity: FragmentActivity() {
  private var resetUntil by mutableLongStateOf(0L)
  private var authGeneration = 0
  private var authenticated by mutableStateOf(false)
- private val active get() = LockService.connected
+ private val active get() = MonitorService.connected && MonitorService.allowed(this)
  private lateinit var vault: Vault
- override fun onResume() { super.onResume(); resumeMonitoring(this) }
+ private var enabling = false
+ private var waitingForPermission: String? = null
+ private var notificationPending = false
+ private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+  notificationPending = false
+  if (granted) continueEnabling()
+  else cancelEnabling("Notification permission is required to keep protection running.")
+ }
+ override fun onResume() {
+  super.onResume()
+  if (enabling) {
+   when (waitingForPermission) {
+    "overlay" -> if (Settings.canDrawOverlays(this)) { waitingForPermission=null; continueEnabling() }
+     else cancelEnabling("Display over other apps permission is required to show the lock screen.")
+    "usage" -> if (MonitorService.usageAllowed(this)) { waitingForPermission=null; continueEnabling() }
+     else cancelEnabling("Usage access is required to detect uninstall attempts.")
+    else -> if (!notificationPending) continueEnabling()
+   }
+  } else resumeMonitoring(this)
+ }
  override fun onPause() { authGeneration++; resetUntil=0L; authenticated=false; super.onPause() }
+
+ private fun requestEnable() {
+  vault.prefs.edit().putBoolean("monitor",true).apply()
+  rememberBootChoice(this,true)
+  enabling=true
+  waitingForPermission=null
+  notificationPending=false
+  continueEnabling()
+ }
+
+ private fun continueEnabling() {
+  if (!enabling) return
+  when {
+   !Settings.canDrawOverlays(this) -> {
+    waitingForPermission="overlay"
+    if (!runCatching { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }.isSuccess)
+     cancelEnabling("Could not open Display over other apps settings.")
+   }
+   !MonitorService.usageAllowed(this) -> {
+    waitingForPermission="usage"
+    if (!runCatching { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }.isSuccess)
+     cancelEnabling("Could not open Usage Access settings.")
+   }
+   Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+    ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED -> {
+    notificationPending=true
+    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+   }
+   else -> {
+    enabling=false
+    waitingForPermission=null
+    ContextCompat.startForegroundService(this, Intent(this, MonitorService::class.java))
+   }
+  }
+ }
+
+ private fun cancelEnabling(message: String) {
+  enabling=false
+  waitingForPermission=null
+  notificationPending=false
+  vault.prefs.edit().putBoolean("monitor",false).apply()
+  rememberBootChoice(this,false)
+  Toast.makeText(this,message,Toast.LENGTH_LONG).show()
+ }
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState); vault=Vault(this)
   lifecycleScope.launch(Dispatchers.IO){runCatching{vault.prepareVerification()}}
@@ -132,7 +202,7 @@ class MainActivity: FragmentActivity() {
            }
           }
           busy=false
-          if(result.getOrDefault(false) && setup){configured=true;resetUntil=0L;LockService.policy.clear()}
+          if(result.getOrDefault(false) && setup){configured=true;resetUntil=0L;MonitorService.policy.clear()}
           if(result.getOrDefault(false) && generation==authGeneration && canAcceptAuthentication()) {
            authenticated=true
            message=""
@@ -213,7 +283,7 @@ class MainActivity: FragmentActivity() {
             }
             busy=false
             if(result.getOrDefault(false)){
-             if(saving){savedLength=vault.pinLength;changePin=false;LockService.policy.clear()}
+             if(saving){savedLength=vault.pinLength;changePin=false;MonitorService.policy.clear()}
              else changeAuthorized=true
              message=""
             }else message="Could not verify. Retry after ${vault.remainingSeconds()} seconds."
@@ -228,7 +298,7 @@ class MainActivity: FragmentActivity() {
        AppDirectory(apps,selected,loading,active,{disclosure=true},query,{query=it},lockedFirst,{lockedFirst=it}) {
         selected=it
         vault.locked=it
-        LockService.policy.clear()
+        MonitorService.policy.clear()
        }
       } else {
        var bio by remember{mutableStateOf(vault.prefs.getBoolean("bio",false))}
@@ -237,12 +307,15 @@ class MainActivity: FragmentActivity() {
        SettingsPage(savedLength,bio,delay,active,mode,address,
         changePin={n-> requestedLength=n;changeAuthorized=false;message="";changePin=true },
         biometric={bio=it;vault.prefs.edit().putBoolean("bio",it).apply()},
-        relock={delay=it;vault.prefs.edit().putLong("delay",it).apply();LockService.policy.clear()},
+        relock={delay=it;vault.prefs.edit().putLong("delay",it).apply();MonitorService.policy.clear()},
         monitor={enabled->
          if(enabled) disclosure=true else {
+          enabling=false
+          waitingForPermission=null
+          notificationPending=false
           vault.prefs.edit().putBoolean("monitor",false).apply()
           rememberBootChoice(this@MainActivity,false)
-          stopService(Intent(this@MainActivity,LockService::class.java))
+          stopService(Intent(this@MainActivity,MonitorService::class.java))
          }
         },
         theme={mode=it;vault.prefs.edit().putString("theme",it).apply()},
@@ -250,15 +323,9 @@ class MainActivity: FragmentActivity() {
         uninstall={message="";removing=true})
       }
      }
-     if(disclosure) AlertDialog(onDismissRequest={disclosure=false},title={Text("Allow app monitoring")},text={Text("QuietLock checks recent app activity locally and displays a lock over selected apps. Grant Usage Access first, then return here and choose Set up protection again to allow Display over other apps. Monitoring can briefly lag or stop if Android restricts it.")},confirmButton={TextButton(onClick={
+     if(disclosure) AlertDialog(onDismissRequest={disclosure=false},title={Text("Allow app monitoring")},text={Text("QuietLock uses Usage Access to detect when an app uninstall screen opens and Display over other apps to show the PIN lock on top. Notifications keep the protection service visible on Android 13 and newer. Grant Display over other apps, Usage Access and notification permission when asked. Monitoring can briefly lag or stop if Android restricts it.")},confirmButton={TextButton(onClick={
       disclosure=false
-      vault.prefs.edit().putBoolean("monitor",true).apply()
-      rememberBootChoice(this@MainActivity,true)
-      when {
-       !LockService.usageAllowed(this@MainActivity) -> startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-       !Settings.canDrawOverlays(this@MainActivity) -> startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,android.net.Uri.parse("package:$packageName")))
-       else -> startForegroundService(Intent(this@MainActivity,LockService::class.java))
-      }
+      requestEnable()
      }){Text("Agree and continue")}},dismissButton={TextButton(onClick={disclosure=false}){Text("Cancel")}})
     }
    } }
@@ -267,41 +334,11 @@ class MainActivity: FragmentActivity() {
 }
 
 @Composable
-private fun PinScreen(content: @Composable ColumnScope.() -> Unit) {
+internal fun PinScreen(content: @Composable ColumnScope.() -> Unit) {
  BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
   Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min=maxHeight),
    verticalArrangement=Arrangement.Bottom,horizontalAlignment=Alignment.CenterHorizontally,content=content)
  }
-}
-
-class UnlockActivity: FragmentActivity() {
- private lateinit var vault: Vault
- private var generation = 0
- private var target by mutableStateOf("")
- override fun onNewIntent(intent: Intent) {super.onNewIntent(intent);generation++;setIntent(intent);target=intent.getStringExtra("package") ?: ""}
- override fun onCreate(savedInstanceState: Bundle?) {
-  super.onCreate(savedInstanceState);vault=Vault(this)
-  lifecycleScope.launch(Dispatchers.IO){runCatching{vault.prepareVerification()}}
-  target=intent.getStringExtra("package") ?: ""
-  window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-  onBackPressedDispatcher.addCallback(this,object: OnBackPressedCallback(true){override fun handleOnBackPressed(){leave()}})
-  setContent { QuietTheme("Dark") { Surface(Modifier.fillMaxSize()) {
-   var busy by remember{mutableStateOf(false)};var message by remember{mutableStateOf("")};val scope=rememberCoroutineScope()
-   PinScreen {
-    if(vault.enrolled) TextButton(enabled=!busy,onClick={
-     startActivity(Intent(this@UnlockActivity,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
-     finish()
-    }){Text("Forgot PIN? Open QuietLock")}
-    PinPanel("App locked",onSubmit={pin->busy=true;val requested=target;val attempt=generation;scope.launch{val good=withContext(Dispatchers.IO){runCatching{vault.verify(pin)}.getOrDefault(false)};busy=false;if(good && requested==target && attempt==generation && canAcceptAuthentication())unlock()else message=if(vault.remainingSeconds()>0)"Try again in ${vault.remainingSeconds()} seconds" else "Incorrect PIN"}},busy=busy,message=message,onBiometric=if(vault.prefs.getBoolean("bio",false)){{val requested=target;val attempt=generation;biometric({if(requested==target && attempt==generation && canAcceptAuthentication() && vault.prefs.getBoolean("bio",false))unlock()},{message=it})}}else null,autoSubmitLength=vault.pinLength,largeLayout=true)
-   }
-  } } }
- }
- override fun onUserLeaveHint(){super.onUserLeaveHint()}
- override fun onResume(){super.onResume();LockService.visibleTarget=target;LockService.instance?.hideShield()}
- override fun onPause(){generation++;if(LockService.visibleTarget==target)LockService.visibleTarget=null;super.onPause()}
-
- private fun unlock(){if(!canAcceptAuthentication())return;if(target.isNotEmpty())LockService.policy.unlock(target);finish();overridePendingTransition(0,0)}
- private fun leave(){startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));finish()}
 }
 
 
