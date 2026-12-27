@@ -1,5 +1,10 @@
 package dev.quietlock
 
+// A late boot broadcast can arrive well after the user has opened an app.
+// Recover its resume event on the first scan, without replaying a previous boot.
+internal fun initialUsageStart(now: Long, uptimeMs: Long): Long =
+ now - uptimeMs.coerceIn(0L, 5 * 60_000L)
+
 /** Android returns overlapping batches. Never roll the foreground back to an older event. */
 class UsageTimeline(private val overview: OverviewTracker, private val policy: LockPolicy) {
  private data class Key(val pkg: String, val activity: String?, val type: Int)

@@ -7,6 +7,17 @@ class UsageTimelineTest {
  private val overview=OverviewTracker(setOf("home"))
  private val policy=LockPolicy()
  private val timeline=UsageTimeline(overview,policy)
+ @Test fun delayedBootFindsAnAlreadyOpenApp() {
+  val now=1_000_000L
+  val start=initialUsageStart(now,75_000)
+  assertEquals(now-75_000,start)
+  val events=listOf(now-90_000 to "old",now-65_000 to "home",now-50_000 to "wa")
+  events.filter { it.first >= start }.forEach { (time,pkg) -> event(time,pkg,"Main") }
+  assertTrue(locked("wa",now))
+ }
+ @Test fun coldStartBoundsHistoryOnLongUptime() {
+  assertEquals(700_000L,initialUsageStart(1_000_000,900_000))
+ }
  private fun event(time:Long,pkg:String,screen:String,type:Int=1) =
   timeline.accept(time,pkg,screen,type,type==1,time,0)
  private fun locked(pkg:String,time:Long):Boolean {

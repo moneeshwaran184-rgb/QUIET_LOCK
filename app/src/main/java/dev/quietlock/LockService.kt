@@ -5,6 +5,7 @@ import android.app.usage.*
 import android.content.*
 import android.os.*
 import android.provider.Settings
+import android.util.Log
 import android.view.WindowManager
 import android.widget.*
 import androidx.compose.runtime.*
@@ -32,7 +33,7 @@ class LockService : Service() {
   val home=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
   OverviewTracker(packageManager.queryIntentActivities(home,0).map { it.activityInfo.packageName }.toSet())
  }
- private var cursor = System.currentTimeMillis() - 2000
+ private var cursor: Long? = null
  private val timeline by lazy { UsageTimeline(overview,policy) }
  private var fastUntil=0L
  private var launchPending=false
@@ -62,22 +63,47 @@ class LockService : Service() {
   }
  }
 
- override fun onBind(intent: Intent?) = null
- override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
-  if (!vault.configured || !vault.prefs.getBoolean("monitor",false) || !allowed(this)) {
-   stopSelf()
-   return START_NOT_STICKY
+ private val userUnlocked get() = getSystemService(UserManager::class.java).isUserUnlocked
+ private var monitoring = false
+ private val firstUnlock = object : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent) {
+   if (intent.action == Intent.ACTION_USER_UNLOCKED) startWhenReady()
   }
-  return START_STICKY
  }
+
+ override fun onBind(intent: Intent?) = null
+ override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int =
+  if (startWhenReady()) START_STICKY else START_NOT_STICKY
+
  override fun onCreate() {
   super.onCreate()
-  val channel = "protection"
   getSystemService(NotificationManager::class.java).createNotificationChannel(
-   NotificationChannel(channel,"App protection",NotificationManager.IMPORTANCE_LOW))
+   NotificationChannel("protection","App protection",NotificationManager.IMPORTANCE_LOW))
+  // Register before checking UserManager so a simultaneous unlock cannot be lost.
+  registerReceiver(firstUnlock,IntentFilter(Intent.ACTION_USER_UNLOCKED))
+  foreground("QuietLock is preparing app protection")
+ }
+
+ private fun foreground(title: String) {
   val open = PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE)
-  startForeground(1,Notification.Builder(this,channel).setSmallIcon(R.drawable.shield)
-   .setContentTitle("QuietLock is monitoring selected apps").setContentIntent(open).setOngoing(true).build())
+  startForeground(1,Notification.Builder(this,"protection").setSmallIcon(R.drawable.shield)
+   .setContentTitle(title).setContentIntent(open).setOnlyAlertOnce(true).setOngoing(true).build())
+ }
+
+ private fun startWhenReady(): Boolean {
+  if (!monitoringRequested(this)) {
+   stopSelf()
+   return false
+  }
+  if (monitoring || !userUnlocked) return true
+  // Always recheck the credential-protected selection after an unlock race.
+  if (!vault.configured || !vault.prefs.getBoolean("monitor",false) || !allowed(this)) {
+   stopSelf()
+   return false
+  }
+  monitoring=true
+  foreground("QuietLock is monitoring selected apps")
+  Log.i("QuietLock","Monitoring started")
   registerReceiver(screen,IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
    addAction(Intent.ACTION_SCREEN_ON)
    addAction(Intent.ACTION_USER_PRESENT)
@@ -87,7 +113,8 @@ class LockService : Service() {
   else registerReceiver(navigation,navFilter)
   instance=this
   policy.clear()
-  handler.post(poll)
+  expedite()
+  return true
  }
 
  private val poll = object : Runnable {
@@ -121,8 +148,9 @@ class LockService : Service() {
  @Suppress("DEPRECATION")
  private fun checkForeground() {
   val now=System.currentTimeMillis()
-  if(cursor>now) { timeline.resetClock(); cursor=now-2000 }
-  val events=getSystemService(UsageStatsManager::class.java).queryEvents(cursor,now) ?: return
+  if((cursor ?: now)>now) { timeline.resetClock(); cursor=null }
+  val from=cursor ?: initialUsageStart(now,SystemClock.elapsedRealtime())
+  val events=getSystemService(UsageStatsManager::class.java).queryEvents(from,now) ?: return
   cursor=now-2000
 
   val event=UsageEvents.Event()
@@ -200,8 +228,11 @@ class LockService : Service() {
  }
  override fun onDestroy() {
   handler.removeCallbacks(poll)
-  unregisterReceiver(navigation)
-  unregisterReceiver(screen)
+  unregisterReceiver(firstUnlock)
+  if (monitoring) {
+   unregisterReceiver(navigation)
+   unregisterReceiver(screen)
+  }
   hideShield()
   instance=null
   connected=false

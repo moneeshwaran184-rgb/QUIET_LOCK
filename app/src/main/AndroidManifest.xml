@@ -11,9 +11,10 @@
  <application android:label="QuietLock" android:icon="@drawable/shield" android:theme="@style/AppTheme" android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction" android:fullBackupContent="false" android:supportsRtl="true">
  <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
  <activity android:name=".UnlockActivity" android:theme="@style/LockTheme" android:windowSoftInputMode="stateAlwaysHidden|adjustNothing" android:exported="false" android:excludeFromRecents="true" android:launchMode="singleTask" android:taskAffinity="dev.quietlock.unlock"/>
- <service android:name=".LockService" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled local app lock monitoring for selected apps"/></service>
- <receiver android:name=".MonitoringReceiver" android:exported="false">
+ <service android:name=".LockService" android:directBootAware="true" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled local app lock monitoring for selected apps"/></service>
+ <receiver android:name=".MonitoringReceiver" android:directBootAware="true" android:exported="false">
   <intent-filter>
+   <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED"/>
    <action android:name="android.intent.action.BOOT_COMPLETED"/>
    <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
   </intent-filter>

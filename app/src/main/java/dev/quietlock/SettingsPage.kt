@@ -86,7 +86,7 @@ fun ColumnScope.SettingsPage(pinLength:Int,bio:Boolean,delay:Long,active:Boolean
    Options(listOf("Instant","30 sec","1 min"),delays.indexOf(delay)){relock(delays[it])}
    Text("Your apps always lock when the screen turns off.",style=MaterialTheme.typography.bodySmall,color=muted)
    SwitchRow("App monitoring",active,monitor)
-   Text("When enabled, monitoring resumes after you restart and unlock your phone.",
+   Text("After a restart, QuietLock prepares to monitor at the first phone unlock. Android can delay startup. Check this switch if protection hasn’t resumed.",
     style=MaterialTheme.typography.bodySmall,color=muted)
   } }
   item { SettingGroup {
@@ -114,7 +114,7 @@ fun ColumnScope.SettingsPage(pinLength:Int,bio:Boolean,delay:Long,active:Boolean
   } }
   item { SettingGroup {
    Heading(R.drawable.ic_pin,"Remove QuietLock")
-   Text("This button requires your PIN and an email code. Android’s system uninstall controls remain separate.",
+   Text("Only the button below asks for your PIN and an email code. Anyone with access to your unlocked phone can still uninstall QuietLock from the Home screen or Android Settings without either code.",
     style=MaterialTheme.typography.bodyMedium,color=muted)
    OutlinedButton(onClick=uninstall,modifier=Modifier.fillMaxWidth()){
     Text("Uninstall QuietLock",fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.error)

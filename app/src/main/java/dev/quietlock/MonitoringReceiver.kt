@@ -8,17 +8,34 @@ import android.util.Log
 
 class MonitoringReceiver : BroadcastReceiver() {
  override fun onReceive(context: Context, intent: Intent) {
-  if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+  if (intent.action in setOf(Intent.ACTION_LOCKED_BOOT_COMPLETED, Intent.ACTION_BOOT_COMPLETED,
+      Intent.ACTION_MY_PACKAGE_REPLACED)) {
+   Log.i("QuietLock","Received ${intent.action}")
    resumeMonitoring(context)
   }
  }
 }
 
-// Both the saved app list and PIN verifier live in credential-encrypted storage.
-fun resumeMonitoring(context: Context) {
- if (LockService.connected || !context.getSystemService(UserManager::class.java).isUserUnlocked) return
+// Only the opt-in flag is available before first unlock. Never move the vault.
+private fun bootPrefs(context: Context) = context.createDeviceProtectedStorageContext()
+ .getSharedPreferences("monitoring_boot", Context.MODE_PRIVATE)
+
+fun rememberBootChoice(context: Context, enabled: Boolean) {
+ bootPrefs(context).edit().putBoolean("enabled", enabled).apply()
+}
+
+fun monitoringRequested(context: Context): Boolean {
+ if (!context.getSystemService(UserManager::class.java).isUserUnlocked) {
+  return bootPrefs(context).getBoolean("enabled", false)
+ }
  val vault = Vault(context)
- if (!vault.configured || !vault.prefs.getBoolean("monitor",false) || !LockService.allowed(context)) return
+ val enabled = vault.configured && vault.prefs.getBoolean("monitor", false)
+ rememberBootChoice(context, enabled)
+ return enabled && LockService.allowed(context)
+}
+
+fun resumeMonitoring(context: Context) {
+ if (LockService.connected || !monitoringRequested(context)) return
  try {
   context.startForegroundService(Intent(context,LockService::class.java))
  } catch (e: IllegalStateException) {

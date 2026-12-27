@@ -241,6 +241,7 @@ class MainActivity: FragmentActivity() {
         monitor={enabled->
          if(enabled) disclosure=true else {
           vault.prefs.edit().putBoolean("monitor",false).apply()
+          rememberBootChoice(this@MainActivity,false)
           stopService(Intent(this@MainActivity,LockService::class.java))
          }
         },
@@ -252,6 +253,7 @@ class MainActivity: FragmentActivity() {
      if(disclosure) AlertDialog(onDismissRequest={disclosure=false},title={Text("Allow app monitoring")},text={Text("QuietLock checks recent app activity locally and displays a lock over selected apps. Grant Usage Access first, then return here and choose Set up protection again to allow Display over other apps. Monitoring can briefly lag or stop if Android restricts it.")},confirmButton={TextButton(onClick={
       disclosure=false
       vault.prefs.edit().putBoolean("monitor",true).apply()
+      rememberBootChoice(this@MainActivity,true)
       when {
        !LockService.usageAllowed(this@MainActivity) -> startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
        !Settings.canDrawOverlays(this@MainActivity) -> startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,android.net.Uri.parse("package:$packageName")))
