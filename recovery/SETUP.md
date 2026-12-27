@@ -17,9 +17,13 @@
 ## Registration and recovery
 
 - New installations verify an email before creating a PIN. On an upgrade from 1.5, enter the current PIN before linking an email. If you leave QuietLock to check your inbox during this upgrade, re-enter your existing PIN on return. Use an inbox accessible independently of QuietLock.
-- Ordinary unlocking, biometric authentication, monitoring and changing a known PIN work offline. Select **Settings → PIN length**, choose 4, 5 or 6 digits, and enter the current PIN. Version 1.6 disables in-app updates.
+- Ordinary unlocking, biometric authentication, monitoring and changing a known PIN work offline. Select **Settings → PIN length**, choose 4, 5 or 6 digits, and enter the current PIN. Version 1.7 adds a manual update check. Only tapping Check for updates contacts the release site.
 - For a forgotten PIN, open QuietLock and tap **Forgot PIN? → Send code**. Only the original address on this installation can be used. Enter the latest code and choose and confirm a new PIN within two minutes. Switching away from the new PIN screen cancels that authorization. Existing protected apps stay selected.
 - The app keeps the original email encrypted under Android Keystore. Clearing storage or uninstalling destroys the local binding and app selections. The spreadsheet cannot restore them. There is no email-based recovery for a previous version that never registered an address.
+
+## Removing QuietLock
+
+Settings → Uninstall QuietLock requires the current PIN and an email verification code sent to the bound address. It uses the existing email ownership challenge with recording disabled and does not authorize a PIN reset. Android shows the final system uninstall prompt. System Settings and launcher uninstall remain independent. Removing local app data does not erase a registration row.
 
 ## Registration records and privacy
 

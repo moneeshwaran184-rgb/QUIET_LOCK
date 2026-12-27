@@ -4,6 +4,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class EmailVerificationTest {
+ @Test fun removalIsBoundToOwnerWithoutRegistrationLoggingOrReset() {
+  val session=EmailVerification("owner@example.org",{
+   assertEquals("owner@example.org",it.email)
+   assertEquals("register",it.purpose)
+   assertFalse(it.record)
+   CodeResult(if(it.action=="send")"sent" else "verified",id)
+  },removal=true)
+  assertNull(session.verify("000001").second)
+  assertEquals("sent",session.send("other@example.org",true))
+  assertEquals("owner@example.org",session.verify("000001").second)
+  assertNull(session.verify("000001").second)
+ }
  private val id="5bb7f981-9452-48bc-b30d-bccb549fa3a3"
  @Test fun onlyOriginalAddressCanRecover() {
   val session=EmailVerification("owner@example.org"){

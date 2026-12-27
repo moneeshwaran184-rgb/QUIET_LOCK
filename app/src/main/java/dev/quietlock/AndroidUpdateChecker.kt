@@ -146,6 +146,8 @@ class HttpsUpdateTransport(private val cacheDir: File) : UpdateTransport {
             if (!UpdatePolicy.isValidHttpsUrl(current)) return null
             val connection = (URL(current).openConnection() as? HttpsURLConnection) ?: return null
             connection.instanceFollowRedirects = false
+            connection.useCaches = false
+            connection.setRequestProperty("Cache-Control", "no-cache")
             connection.connectTimeout = connectTimeoutMs
             connection.readTimeout = readTimeoutMs
             connection.requestMethod = "GET"

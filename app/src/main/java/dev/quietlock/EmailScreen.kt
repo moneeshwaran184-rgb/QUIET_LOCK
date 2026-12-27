@@ -68,7 +68,7 @@ fun EmailScreen(session:EmailVerification?, reset:Boolean, cancel:(()->Unit)?, v
   Column(Modifier.widthIn(max=460.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
    verticalArrangement=Arrangement.spacedBy(16.dp)) {
    Image(painterResource(R.drawable.shield),null,Modifier.size(52.dp))
-   Text(when {pending -> "Check your email";reset -> "Reset your PIN";else -> "Verify your email"},
+   Text(when {session?.removal==true -> "Verify to uninstall";pending -> "Check your email";reset -> "Reset your PIN";else -> "Verify your email"},
     style=MaterialTheme.typography.headlineMedium)
    if(session==null || BuildConfig.OTP_URL.isBlank()) {
     Text(if(session==null) "The original recovery address is unavailable. Use your current PIN."
@@ -79,6 +79,8 @@ fun EmailScreen(session:EmailVerification?, reset:Boolean, cancel:(()->Unit)?, v
      OutlinedTextField(code,{code=it.filter { c->c in '0'..'9' }.take(6)},
       Modifier.fillMaxWidth(),enabled=!busy,label={Text("Verification code")},singleLine=true,
       keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword))
+    } else if(session.removal) {
+     Text("Your PIN is verified. Send a code to ${session.masked} to open Android’s uninstall confirmation. Removing QuietLock deletes its local settings and stops protection.")
     } else if(reset) {
      Text("We’ll send a code to ${session.masked}, the address verified on this phone. You’ll need internet for this step.")
     } else {
@@ -96,14 +98,14 @@ fun EmailScreen(session:EmailVerification?, reset:Boolean, cancel:(()->Unit)?, v
     }
     if(error.isNotEmpty()) Text(error,color=MaterialTheme.colorScheme.error)
     Button(onClick={submit(pending)},modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),
-     enabled=!busy && if(pending) code.length==6 else wait==0 && (reset || email.isNotBlank())) {
+     enabled=!busy && if(pending) code.length==6 else wait==0 && (reset || session.removal || email.isNotBlank())) {
      Text(when {busy->"Please wait…";pending->"Verify code";wait>0->"Try again in ${wait}s";else->"Send code"})
     }
     if(pending) {
      TextButton(onClick={submit(false)},enabled=!busy && wait==0) {
       Text(if(wait>0)"Resend in ${wait}s" else "Resend code")
      }
-     if(!reset) TextButton(onClick={pending=false;code="";error=""},enabled=!busy){Text("Edit email")}
+     if(!reset && !session.removal) TextButton(onClick={pending=false;code="";error=""},enabled=!busy){Text("Edit email")}
     }
    }
    if(cancel!=null) TextButton(onClick=cancel,enabled=!busy){Text("Back to PIN")}

@@ -63,6 +63,13 @@ class LockService : Service() {
  }
 
  override fun onBind(intent: Intent?) = null
+ override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
+  if (!vault.configured || !vault.prefs.getBoolean("monitor",false) || !allowed(this)) {
+   stopSelf()
+   return START_NOT_STICKY
+  }
+  return START_STICKY
+ }
  override fun onCreate() {
   super.onCreate()
   val channel = "protection"

@@ -10,8 +10,13 @@ data class CodeRequest(val action:String, val email:String, val purpose:String,
 data class CodeResult(val status:String, val id:String="")
 
 // Only registration accepts an address. A reset always uses the original local binding.
-class EmailVerification(private val registered:String?, private val post:(CodeRequest)->CodeResult) {
- private val purpose=if(registered==null) "register" else "reset"
+class EmailVerification(private val registered:String?, private val post:(CodeRequest)->CodeResult,
+                        val removal:Boolean) {
+ constructor(registered:String?, post:(CodeRequest)->CodeResult):this(registered,post,false)
+ // The deployed script's "register" operation verifies email ownership. A removal
+ // challenge has a fixed destination, never records a row and never authorizes a PIN reset.
+ init { require(!removal || !registered.isNullOrBlank()) }
+ private val purpose=if(registered==null || removal) "register" else "reset"
  private var recipient=""
  private var challenge=""
  private var logRegistration=false

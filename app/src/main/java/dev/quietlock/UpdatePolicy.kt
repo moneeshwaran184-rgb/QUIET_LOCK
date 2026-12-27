@@ -8,7 +8,8 @@ data class UpdateMetadata(
     val apkUrl: String,
     val sha256: String,
     val releaseDate: String,
-    val releaseNotes: String
+    val releaseNotes: String,
+    val published: Boolean = true
 )
 
 sealed class UpdateDecision {
@@ -192,7 +193,8 @@ object UpdatePolicy {
             apkUrl = apkUrl,
             sha256 = sha256,
             releaseDate = releaseDate,
-            releaseNotes = releaseNotes
+            releaseNotes = releaseNotes,
+            published = !fields.containsKey("available") || fields["available"] == true
         )
     }
 
@@ -349,7 +351,15 @@ class UpdateManager(private val transport: UpdateTransport) {
         }
         val metadata = UpdatePolicy.parseMetadata(body)
             ?: return CheckOutcome.Failed("Update information could not be read.")
-        return when (val decision = UpdatePolicy.evaluateUpdate(installedVersionCode, metadata, dismissedVersionCode, isManualCheck)) {
+        if (!metadata.published) return CheckOutcome.Failed("No download is currently published.")
+        val download = runCatching {
+            val site = URI(metadataUrl)
+            val apk = site.resolve(metadata.apkUrl).normalize()
+            require(apk.host.equals(site.host, true) && apk.port == site.port && apk.userInfo == null)
+            require(apk.scheme == "https" && apk.path.endsWith(".apk", ignoreCase = true))
+            apk.toString()
+        }.getOrElse { return CheckOutcome.Failed("The download link is outside the release site or invalid.") }
+        return when (val decision = UpdatePolicy.evaluateUpdate(installedVersionCode, metadata.copy(apkUrl=download), dismissedVersionCode, isManualCheck)) {
             UpdateDecision.UpToDate -> CheckOutcome.UpToDate
             is UpdateDecision.Available -> CheckOutcome.UpdateAvailable(decision.metadata)
             is UpdateDecision.Dismissed -> CheckOutcome.UpdateDismissed(decision.metadata)

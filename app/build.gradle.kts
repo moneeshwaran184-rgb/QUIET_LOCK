@@ -1,6 +1,6 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("org.jetbrains.kotlin.plugin.compose") }
 val updateMetadataUrl = (project.findProperty("quietlockUpdateUrl") as? String)
- ?: "https://example.com/version.json"
+ ?: "https://lock-app-web-wheat.vercel.app/version.json"
 
 android {
  namespace = "dev.quietlock"
@@ -10,8 +10,8 @@ android {
   applicationId = "dev.quietlock"
   minSdk = 26
   targetSdk = 35
-  versionCode = 8
-  versionName = "1.6.1"
+  versionCode = 9
+  versionName = "1.7"
   val otpUrl = providers.gradleProperty("quietlockOtpUrl").orNull?.trim().orEmpty()
   require(otpUrl.isEmpty() || otpUrl.matches(Regex("https://script[.]google[.]com/macros/s/[A-Za-z0-9_-]+/exec"))) {
    "quietlockOtpUrl must be the Apps Script web app /exec URL"

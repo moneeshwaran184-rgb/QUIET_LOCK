@@ -4,6 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class UpdatePolicyTest {
+    @Test fun websiteRelativePathsAndPublicationFlag() {
+        fun check(body: String) = UpdateManager(FakeTransport(TransportResult.Success(body)))
+            .checkForUpdates(validUrl,1,false,0,0,0,true)
+        val json = sampleJson(apkUrl="/downloads/QuietLock-1.1.0.apk")
+        assertEquals(validApkUrl, (check(json) as CheckOutcome.UpdateAvailable).metadata.apkUrl)
+        assertTrue(check(json.replace("\"extra\"","\"available\":false,\"extra\"")) is CheckOutcome.Failed)
+        assertTrue(check(sampleJson(apkUrl="//other.example.org/app.apk")) is CheckOutcome.Failed)
+        assertTrue(check(sampleJson(apkUrl="https://other.example.org/app.apk")) is CheckOutcome.Failed)
+    }
     private val validSha = "5ecc30310567fddeaf3cb1f2fe4b799a2a40d8bf1c3bf0a1c1d42b46e17a1038"
     private val otherSha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     private val certSha = "3ad5fdda9f1eb488f5fcbc0e6c04037abe83944cbf4f3a89113b8b2b28c0d3d8"

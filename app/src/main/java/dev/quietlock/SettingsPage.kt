@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-private fun Heading(icon:Int, title:String, hint:String?=null) {
+internal fun Heading(icon:Int, title:String, hint:String?=null) {
  val colors=MaterialTheme.colorScheme
  Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
   val accent=when(icon){
@@ -71,7 +71,7 @@ private fun SwitchRow(label:String, value:Boolean, change:(Boolean)->Unit) {
 @Composable
 fun ColumnScope.SettingsPage(pinLength:Int,bio:Boolean,delay:Long,active:Boolean,mode:String,address:String,
  changePin:(Int)->Unit,biometric:(Boolean)->Unit,relock:(Long)->Unit,monitor:(Boolean)->Unit,
- theme:(String)->Unit,usage:()->Unit,appInfo:()->Unit) {
+ theme:(String)->Unit,usage:()->Unit,uninstall:()->Unit) {
  val muted=MaterialTheme.colorScheme.onSurfaceVariant
  LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(14.dp),
   contentPadding=PaddingValues(bottom=24.dp)) {
@@ -86,6 +86,8 @@ fun ColumnScope.SettingsPage(pinLength:Int,bio:Boolean,delay:Long,active:Boolean
    Options(listOf("Instant","30 sec","1 min"),delays.indexOf(delay)){relock(delays[it])}
    Text("Your apps always lock when the screen turns off.",style=MaterialTheme.typography.bodySmall,color=muted)
    SwitchRow("App monitoring",active,monitor)
+   Text("When enabled, monitoring resumes after you restart and unlock your phone.",
+    style=MaterialTheme.typography.bodySmall,color=muted)
   } }
   item { SettingGroup {
    Heading(R.drawable.ic_appearance,"Appearance")
@@ -97,21 +99,26 @@ fun ColumnScope.SettingsPage(pinLength:Int,bio:Boolean,delay:Long,active:Boolean
    Text("If you forget your PIN, we’ll send a code to this address. Everyday use works offline.",
     style=MaterialTheme.typography.bodyMedium,color=muted)
   } }
+  item(key="updates") { ManualUpdates() }
   item { SettingGroup {
    Heading(R.drawable.ic_privacy,stringResource(R.string.privacy_title))
    Text(stringResource(R.string.privacy_summary),style=MaterialTheme.typography.bodyMedium,color=muted)
    FilledTonalButton(onClick=usage,modifier=Modifier.fillMaxWidth()){
     Text(stringResource(R.string.open_usage),fontWeight=FontWeight.Bold)
    }
-   Text(stringResource(R.string.erase_help),style=MaterialTheme.typography.bodyMedium,color=muted)
-   OutlinedButton(onClick=appInfo,modifier=Modifier.fillMaxWidth()){
-    Text(stringResource(R.string.manage_storage),fontWeight=FontWeight.Bold)
-   }
   } }
   item { SettingGroup {
    Heading(R.drawable.ic_info,"Protection limits")
    Text("Android may stop monitoring. Recent app previews, notifications, split screen and brief app flashes may expose content. Keep your phone screen lock enabled.",
     style=MaterialTheme.typography.bodyMedium,color=muted)
+  } }
+  item { SettingGroup {
+   Heading(R.drawable.ic_pin,"Remove QuietLock")
+   Text("This button requires your PIN and an email code. Android’s system uninstall controls remain separate.",
+    style=MaterialTheme.typography.bodyMedium,color=muted)
+   OutlinedButton(onClick=uninstall,modifier=Modifier.fillMaxWidth()){
+    Text("Uninstall QuietLock",fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.error)
+   }
   } }
  }
 }

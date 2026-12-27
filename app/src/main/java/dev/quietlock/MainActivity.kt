@@ -50,7 +50,7 @@ class MainActivity: FragmentActivity() {
  private var authenticated by mutableStateOf(false)
  private val active get() = LockService.connected
  private lateinit var vault: Vault
- override fun onResume() { super.onResume(); if(vault.prefs.getBoolean("monitor",false) && LockService.allowed(this) && !active) startForegroundService(Intent(this,LockService::class.java)) }
+ override fun onResume() { super.onResume(); resumeMonitoring(this) }
  override fun onPause() { authGeneration++; resetUntil=0L; authenticated=false; super.onPause() }
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState); vault=Vault(this)
@@ -65,9 +65,26 @@ class MainActivity: FragmentActivity() {
     var message by remember { mutableStateOf("") }
     var enrolled by remember { mutableStateOf(vault.enrolled) }
     var recovering by remember { mutableStateOf(false) }
+    var removal by remember { mutableStateOf<EmailVerification?>(null) }
+    var removalDeadline by remember { mutableLongStateOf(0L) }
     val registration=remember { EmailVerification(null,EmailTransport::post) }
     val resetAllowed=resetUntil>0L
-    if(recovering && !resetAllowed) {
+    val ticket=removal
+    if(ticket!=null) {
+     LaunchedEffect(ticket) {
+      delay((removalDeadline-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0))
+      removal=null
+      message="Uninstall verification expired. Please start again."
+     }
+     EmailScreen(ticket,false,{removal=null;message=""}) { email ->
+      removal=null
+      if(canAcceptAuthentication() && android.os.SystemClock.elapsedRealtime()<removalDeadline &&
+         email==runCatching { vault.recoveryEmail() }.getOrNull()) {
+       val uninstall=Intent(Intent.ACTION_DELETE,android.net.Uri.parse("package:$packageName"))
+       runCatching { startActivity(uninstall) }.onFailure { message="Android could not open uninstall confirmation." }
+      }
+     }
+    } else if(recovering && !resetAllowed) {
      val session=remember { runCatching { EmailVerification(vault.recoveryEmail(),EmailTransport::post) }.getOrNull() }
      EmailScreen(session,true,{recovering=false;message=""}) { address ->
       if(canAcceptAuthentication() && address==runCatching { vault.recoveryEmail() }.getOrNull()){
@@ -137,6 +154,7 @@ class MainActivity: FragmentActivity() {
      var loading by remember { mutableStateOf(true) }
      var disclosure by remember { mutableStateOf(false) }
      var changePin by remember { mutableStateOf(false) }
+     var removing by remember { mutableStateOf(false) }
      var requestedLength by remember { mutableIntStateOf(vault.pinLength.coerceIn(4,6)) }
      var savedLength by remember { mutableIntStateOf(vault.pinLength) }
      var changeAuthorized by remember { mutableStateOf(false) }
@@ -153,7 +171,30 @@ class MainActivity: FragmentActivity() {
         }.sortedBy{it.name.lowercase()}
       };loading=false
      }
-     if(changePin) {
+     if(removing) {
+      androidx.activity.compose.BackHandler { if(!busy) removing=false }
+      PinScreen {
+       TextButton(onClick={removing=false;message=""},enabled=!busy){Text("Cancel")}
+       Text("Next, verify your registered email.",style=MaterialTheme.typography.bodyMedium)
+       PinPanel("PIN to uninstall",largeLayout=true,autoSubmitLength=vault.pinLength,
+        busy=busy,message=message,onSubmit={ pin ->
+         val generation=authGeneration
+         busy=true
+         scope.launch {
+          val email=withContext(Dispatchers.IO) {
+           runCatching { if(vault.verify(pin)) vault.recoveryEmail() else null }.getOrNull()
+          }
+          busy=false
+          if(email!=null && generation==authGeneration && canAcceptAuthentication() && authenticated){
+           removalDeadline=android.os.SystemClock.elapsedRealtime()+10*60_000L
+           removal=EmailVerification(email,EmailTransport::post,removal=true)
+           authenticated=false
+           message=""
+          } else message=if(vault.remainingSeconds()>0) "Try again in ${vault.remainingSeconds()} seconds" else "Could not verify your PIN and registered address."
+         }
+        })
+      }
+     } else if(changePin) {
       androidx.activity.compose.BackHandler { if(!busy) changePin=false }
       Surface(Modifier.fillMaxSize()) {
        PinScreen {
@@ -205,7 +246,7 @@ class MainActivity: FragmentActivity() {
         },
         theme={mode=it;vault.prefs.edit().putString("theme",it).apply()},
         usage={startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))},
-        appInfo={startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package",packageName,null)))})
+        uninstall={message="";removing=true})
       }
      }
      if(disclosure) AlertDialog(onDismissRequest={disclosure=false},title={Text("Allow app monitoring")},text={Text("QuietLock checks recent app activity locally and displays a lock over selected apps. Grant Usage Access first, then return here and choose Set up protection again to allow Display over other apps. Monitoring can briefly lag or stop if Android restricts it.")},confirmButton={TextButton(onClick={
